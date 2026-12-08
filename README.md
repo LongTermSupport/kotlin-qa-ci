@@ -73,8 +73,11 @@ jobs:
 | `runners`      | `'["ubuntu-24.04", "ubuntu-24.04-arm"]'`  | JSON array of runner labels; the QA runs once on each      |
 
 The QA runs on amd64 and on arm64 by default, one job per runner, each reported as its own check
-(`qa (ubuntu-24.04)`, `qa (ubuntu-24.04-arm)`). A project that cannot run on arm64 opts out
-explicitly with `runners: '["ubuntu-24.04"]'`, and should say why beside it.
+under the caller's job: a caller job `qa` reports `qa / qa (ubuntu-24.04)` and
+`qa / qa (ubuntu-24.04-arm)`, the names a branch protection rule requires. An Android project
+should watch its first arm64 run: the Android Gradle plugin downloads native build tools such as
+aapt2 for the runner's platform. A project that cannot run on arm64 opts out explicitly with
+`runners: '["ubuntu-24.04"]'`, and says why beside it.
 
 ## Commands
 
