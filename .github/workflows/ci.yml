@@ -2,6 +2,15 @@ name: CI
 
 # A push that changes only documentation starts no run; pull requests are never filtered.
 # src/ stays in whole: the docs lane checks the defence pages bundled under src/kotlin_qa/docs/.
+#
+# Every run starts with a scope gate (actions-qa scope, the standard of actionsqaci.scopedRun). A
+# change to documentation alone runs only the tool's own defences that judge documentation (the
+# rules and docs lanes); any other change runs the whole job, lint, tests and defences, as the
+# package is small enough that its full suite is the scoped one. .github/actions-qa-ci.yml names
+# the Markdown the tests and the program read, so a change to it is never a docs-only change.
+#
+# The test job runs on amd64 (ubuntu-24.04) and on arm64 (ubuntu-24.04-arm): consumers install
+# this package, Semgrep and the pinned tools on both.
 on:
   push:
     paths:
@@ -24,26 +33,93 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
-    runs-on: ubuntu-24.04
+  scope:
+    name: Scope of the change
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      scope: ${{ steps.gate.outputs.scope }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: LongTermSupport/actions-qa-ci@a300cf22b89fb2cb6ec7e34a936df80c89c3d6b5 # v0.4.0
+        with:
+          args: version
+      - name: Decide the scope of the change
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # A pull request is measured from its base. A push to the default branch from the push
+          # before it. A push to any other branch from its merge base with the default branch: the
+          # whole branch, not the last push, so a documentation commit cannot carry a red code
+          # commit through. No base to compare with: no files, which scope reads as unknown-change
+          # and runs in full.
+          base="$PR_BASE"
+          if [ "$EVENT" = push ]; then
+            if [ "$REF" = "refs/heads/$DEFAULT" ]; then
+              base="$BEFORE"
+            else
+              base="$(git merge-base "origin/$DEFAULT" "$GITHUB_SHA" 2>/dev/null || true)"
+            fi
+          fi
+          changed=""
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            changed="$(git diff --name-only --no-renames "$base" "$GITHUB_SHA")"
+          fi
+          printf '%s\n' "$changed" |
+            actions-qa scope --event "$EVENT" --ref "$REF" --head-ref "$HEAD_REF" --title "$TITLE" >> "$GITHUB_OUTPUT"
+
+  test:
+    # The name does not use the matrix: GitHub appends the runner to each entry's check.
+    name: test
+    needs: scope
+    # It runs for every scope and chooses its own work from it. A failed gate leaves the scope
+    # empty, which is not docs, so the whole job runs.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
       - name: Install
         run: pip install -e '.[dev]'
-      - name: Lint and format
-        run: ruff check src tests && ruff format --check src tests
-      - name: Tests
-        run: pytest -q
-      - name: The tool's own bundled defences
-        run: kotlin-qa run -t rules -t docs
+      - name: Lint, tests and the tool's own bundled defences
+        env:
+          SCOPE: ${{ needs.scope.outputs.scope }}
+        run: |
+          set -euo pipefail
+          if [ "$SCOPE" != docs ]; then
+            ruff check src tests
+            ruff format --check src tests
+            pytest -q
+          fi
+          kotlin-qa run -t rules -t docs
 
-  # The workflow lint (LongTermSupport/actions-qa-ci), on pull requests.
+  # The workflow lint (LongTermSupport/actions-qa-ci).
   actions-qa-ci:
     name: actions-qa-ci
-    if: github.event_name == 'pull_request'
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.scope != 'docs' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -52,4 +128,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: LongTermSupport/actions-qa-ci@2784a484769348f14ed780db9b45cd3a402bf31e # v0.1.0
+      - uses: LongTermSupport/actions-qa-ci@a300cf22b89fb2cb6ec7e34a936df80c89c3d6b5 # v0.4.0

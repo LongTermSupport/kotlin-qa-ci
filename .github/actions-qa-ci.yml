@@ -1,0 +1,8 @@
+version: 1
+
+# Documentation that the tests or the program read is code to a docs-only change: the scope gate
+# must run the tests when one of these changes.
+docsOnly:
+  inputs:
+    - path: src/**
+      reason: The defence pages under src/kotlin_qa/docs ship in the package, rule-doc prints them and the release-gate test reads them, so an edit changes the program

@@ -53,6 +53,32 @@ Pinned builds exist for Linux x86_64 and aarch64; elsewhere install the tool you
 project needs a Gradle wrapper and Java. See
 [docs/adopting.md](docs/adopting.md) for adding it to a project and to CI.
 
+## Reusable workflow
+
+`.github/workflows/qa.yml` installs a tagged kotlin-qa-ci and its tools, sets up Java and runs
+`kotlin-qa run --ci` over the caller's repository:
+
+```yaml
+jobs:
+  qa:
+    uses: LongTermSupport/kotlin-qa-ci/.github/workflows/qa.yml@<tag>
+    with:
+      version: "<version>"
+```
+
+| Input          | Default                                   | Meaning                                                    |
+| -------------- | ----------------------------------------- | ---------------------------------------------------------- |
+| `version`      | (required)                                | The kotlin-qa-ci version to install                        |
+| `java-version` | `"21"`                                    | The Temurin JDK to set up                                  |
+| `runners`      | `'["ubuntu-24.04", "ubuntu-24.04-arm"]'`  | JSON array of runner labels; the QA runs once on each      |
+
+The QA runs on amd64 and on arm64 by default, one job per runner, each reported as its own check
+under the caller's job: a caller job `qa` reports `qa / qa (ubuntu-24.04)` and
+`qa / qa (ubuntu-24.04-arm)`, the names a branch protection rule requires. An Android project
+should watch its first arm64 run: the Android Gradle plugin downloads native build tools such as
+aapt2 for the runner's platform. A project that cannot run on arm64 opts out explicitly with
+`runners: '["ubuntu-24.04"]'`, and says why beside it.
+
 ## Commands
 
 ```text

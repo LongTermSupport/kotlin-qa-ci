@@ -91,6 +91,8 @@ Install Python 3.11+, `pip install git+https://github.com/LongTermSupport/kotlin
 run `kotlin-qa install-tools`, set up Java, and run `kotlin-qa run --ci`. Check out with
 `fetch-depth: 0`, since the `leaks` lane reads the whole history. The reusable workflow in `.github/workflows/qa.yml` of this repository does
 exactly that: call it with `uses: LongTermSupport/kotlin-qa-ci/.github/workflows/qa.yml@<tag>`.
+It runs on amd64 and arm64 by default; its `runners` input, and the others, are in the
+[README](../README.md#reusable-workflow).
 
 ## 5. Agents
 

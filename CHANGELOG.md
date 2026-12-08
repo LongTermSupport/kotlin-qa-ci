@@ -5,6 +5,13 @@
 - The reusable workflow `.github/workflows/qa.yml` installs its tools with `kotlin-qa install-tools`
   and checks out the whole history, as `docs/adopting.md` describes. It read two inputs it never
   declared (`ktlint-version`, `ktlint-sha256`), so its ktlint download could not succeed.
+- The reusable workflow takes a `runners` input, a JSON array of runner labels, and runs the QA
+  once on each. The default is `'["ubuntu-24.04", "ubuntu-24.04-arm"]'`, so a caller runs on arm64
+  as well unless it opts out explicitly. The README documents the inputs.
+- This repository's own CI runs its tests on arm64 (`ubuntu-24.04-arm`) as well as amd64, starts
+  with an `actions-qa scope` gate (a documentation-only change runs only the rules and docs
+  lanes), and pins actions-qa-ci v0.4.0. The actions-qa-ci job runs on pushes as well as pull
+  requests, as the scope standard allows no condition on what started the run.
 
 ## 0.2.0
 
